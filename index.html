@@ -158,10 +158,11 @@ body.mob .gpad{height:6px}
 
 /* diğer aylar */
 body.mob .yt{width:100%;margin-top:8px;border-collapse:collapse;font-variant-numeric:tabular-nums;table-layout:fixed}
-body.mob .yt th:first-child{width:34px}
-body.mob .yt th{overflow:hidden;text-overflow:clip;font-size:9.5px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;color:var(--m4);text-align:right;padding:0 4px 7px}
+body.mob .yt th:first-child{width:36px}
+body.mob .yt th.w{width:23%;font-size:10.5px;color:var(--m6)}
+body.mob .yt th{overflow:hidden;text-overflow:clip;font-size:10.5px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;color:var(--m4);text-align:right;padding:0 4px 7px}
 body.mob .yt th:first-child,body.mob .yt td:first-child{text-align:left;padding-left:6px}
-body.mob .yt td{font-size:12px;font-weight:600;text-align:right;padding:9px 2px;border-top:1px solid rgba(47,42,36,.06);white-space:nowrap}
+body.mob .yt td{font-size:13.5px;font-weight:600;text-align:right;padding:8px 4px;vertical-align:middle;border-top:1px solid rgba(47,42,36,.06);white-space:nowrap}
 body.mob .yt td:first-child{font-weight:700;color:var(--m6)}
 body.mob .yt tr.r{cursor:pointer}
 body.mob .yt tr.r:active td{background:var(--m1)}
@@ -170,8 +171,14 @@ body.mob .yt tr.sel td:first-child{border-radius:10px 0 0 10px;color:#f4ecdd}
 body.mob .yt tr.sel td:last-child{border-radius:0 10px 10px 0}
 body.mob .yt tr.cur td:first-child{color:var(--gold)}
 body.mob .yt tr.z td{color:var(--m3)}
-body.mob .yt .w{font-weight:800;color:var(--ink)}
+body.mob .yt .w{font-weight:800;color:var(--ink);font-size:14.5px}
+body.mob .yt td.sv{font-weight:700}
+body.mob .yt td.two i{display:block;font-style:normal;font-size:11px;font-weight:700;line-height:1.2}
+body.mob .yt td.two b{display:block;font-size:13.5px;font-weight:700;line-height:1.3}
+body.mob .ytk{display:flex;justify-content:flex-end;gap:12px;padding:2px 6px 0;font-size:11px;font-weight:600;color:var(--m4)}
+body.mob .ytk b{font-weight:800;color:var(--m6)}
 body.mob .yt tr.sel td.w{color:#f4cf7e}
+body.mob .yt tr.sel td.two i{color:rgba(244,236,221,.7)}
 body.mob .yt tr.tot td{border-top:2px solid rgba(47,42,36,.15);font-weight:700;color:var(--ink)}
 body.mob .ftn{margin-top:16px;text-align:center;font-size:11.5px;color:var(--m4);line-height:1.5}
 
@@ -1810,24 +1817,31 @@ function buildRead(c){
   }
   f.appendChild(h(groupCard('Gelir','',rev,incG,{col:'#15804e'})));
 
-  /* bütün aylar */
+  /* bütün aylar — Banka ve Yatırım hücreleri iki satır: üstte o ay giden, altta toplam */
   var cm=curMonth();
+  function nbf(v,signed){ return (signed?signedM(v):fmtM(v)).replace(' €',''); }
+  function two(top,topCol,bot){ return '<td class="two"><i'+(topCol?' style="color:'+topCol+'"':'')+'>'+top+'</i><b>'+bot+'</b></td>'; }
   var trs=MONTHS.map(function(n,i){
-    var has=hasData(c,i), s=c.saving[i], iv2=c.invNet[i], fl=s-iv2;
-    function td(v,signed,col){ return '<td'+(has&&col?' style="color:'+col+'"':'')+'>'+(has?(signed?signedM(v):fmtM(v)).replace(' €',''):'–')+'</td>'; }
-    return '<tr class="r'+(i===m?' sel':'')+(i===cm?' cur':'')+(has?'':' z')+'" data-m="'+i+'"><td>'+n+'</td>'+
-      td(s,true,i===m?'':(s<0?'#b8502c':'#15804e'))+td(iv2,false,i===m?'':'#2a7db0')+td(fl,true,i===m?'':(fl<0?'#b8502c':''))+
-      '<td>'+fmtM(c.balance[i]).replace(' €','')+'</td>'+
-      '<td class="w">'+fmtM(c.wealth[i]).replace(' €','')+'</td></tr>';
+    var has=hasData(c,i), s=c.saving[i], iv2=c.invNet[i], fl=s-iv2, sel=(i===m);
+    if(!has) return '<tr class="r z" data-m="'+i+'"><td>'+n+'</td><td>–</td>'+
+      two('&nbsp;','',nbf(c.balance[i]))+two('&nbsp;','',nbf(c.held[i]))+'<td class="w">'+nbf(c.wealth[i])+'</td></tr>';
+    return '<tr class="r'+(sel?' sel':'')+(i===cm?' cur':'')+'" data-m="'+i+'"><td>'+n+'</td>'+
+      '<td class="sv" style="'+(sel?'':'color:'+(s<0?'#b8502c':'#15804e'))+'">'+nbf(s,true)+'</td>'+
+      two(nbf(fl,true),sel?'':(fl<0?'#b8502c':'#9a6a12'),nbf(c.balance[i]))+
+      two((iv2>0?'+':'')+nbf(iv2),sel?'':'#2a7db0',nbf(c.held[i]))+
+      '<td class="w">'+nbf(c.wealth[i])+'</td></tr>';
   }).join('');
   var ys=yearSum(c.saving), yi=yearSum(c.invNet);
   var tbl=h('<section class="card" style="padding:15px 10px">'+
     '<div class="ch" style="padding:0 6px"><h2>'+y+' · bütün aylar</h2><span>dokun → o ay</span></div>'+
-    '<table class="yt"><thead><tr><th>Ay</th><th>Tasarruf</th><th>Yatırım</th><th>Bankaya</th><th>Banka</th><th class="w">Varlık</th></tr></thead>'+
+    '<div class="ytk"><span><i></i>üstte: o ay giden</span><span><b>altta: toplam</b></span></div>'+
+    '<table class="yt"><thead><tr><th>Ay</th><th>Tasarruf</th><th>Banka</th><th>Yatırım</th><th class="w">Varlık</th></tr></thead>'+
     '<tbody>'+trs+
-      '<tr class="tot"><td>Yıl</td><td>'+signedM(ys).replace(' €','')+'</td><td>'+fmtM(yi).replace(' €','')+'</td><td>'+signedM(ys-yi).replace(' €','')+'</td><td>'+fmtM(c.balance[11]).replace(' €','')+'</td><td class="w">'+fmtM(c.wealth[11]).replace(' €','')+'</td></tr>'+
+      '<tr class="tot"><td>Yıl</td><td class="sv">'+nbf(ys,true)+'</td>'+
+        two(nbf(ys-yi,true),'',nbf(c.balance[11]))+two((yi>0?'+':'')+nbf(yi),'',nbf(c.held[11]))+
+        '<td class="w">'+nbf(c.wealth[11])+'</td></tr>'+
     '</tbody></table>'+
-    '<div class="ftn">Banka = ay sonu nakit (açılış '+fmtM(state.opening)+' dahil) · Varlık = banka + yatırımda · tutarlar €</div>'+
+    '<div class="ftn">Banka: ay sonu nakit (açılış '+fmtM(state.opening)+' dahil) · Yatırım: o ana kadar biriken · Varlık = banka + yatırım · tutarlar €</div>'+
   '</section>').firstChild;
   tbl.querySelectorAll('tr.r').forEach(function(tr){
     tr.onclick=function(){ pickMonth(+tr.getAttribute('data-m')); document.getElementById('mScroll').scrollTop=0; };
