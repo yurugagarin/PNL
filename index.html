@@ -405,7 +405,8 @@ var STORE={updatedAt:0,years:{},goal:12000,alert:0,schema:6,
   weekly:{},         /* ay ay haftalık yatırım tutarı: {'2026-11':200} — girilmeyen ayda plan yok */
   wplans:['Günlük Harcama'],   /* aynı "haftalık × hafta sayısı" mantığıyla hesaplanan gider kalemleri */
   weeklyX:{},        /* onların ay ay haftalık tutarı: {'günlük harcama':{'2026-11':150}} */
-  wdays:{},          /* onların haftası hangi gün bitiyor (0=Pazar): {'günlük harcama':0} — yoksa Pazar */
+  wdays:{},
+  paidMarks:{},      /* "maaşı aldım" diye elle işaretlenen aylar: {'2026-12':true} */          /* onların haftası hangi gün bitiyor (0=Pazar): {'günlük harcama':0} — yoksa Pazar */
   paydays:{},        /* ay ay işaretlenen maaş günü: {'2026-10':29} — yoksa plan.payday */
   showGold:false};   /* altın satırları gizli; tutarları hesaplarda kalır */
 /* açılış: sayı = elle girilmiş, null = önceki yıl sonundan otomatik */
@@ -432,6 +433,7 @@ function normalizeStore(){
   if(!Array.isArray(STORE.wplans)) STORE.wplans=['Günlük Harcama'];
   if(!STORE.weeklyX||typeof STORE.weeklyX!=='object') STORE.weeklyX={};
   if(!STORE.wdays||typeof STORE.wdays!=='object') STORE.wdays={};
+  if(!STORE.paidMarks||typeof STORE.paidMarks!=='object') STORE.paidMarks={};
   /* eski sürümde tek bir haftalık tutar bütün yıllara uygulanıyordu. Artık ay ay giriliyor:
      sadece Hisse'si o eski plana zaten eşit olan aylara eski tutarı taşı, gerisi boş kalsın. */
   if(!(STORE.schema>=5)&&oldWeekly>0){
@@ -500,6 +502,7 @@ function loadStore(){
         if(p.wplans) STORE.wplans=p.wplans;
         if(p.weeklyX) STORE.weeklyX=p.weeklyX;
         if(p.wdays) STORE.wdays=p.wdays;
+        if(p.paidMarks) STORE.paidMarks=p.paidMarks;
         if(typeof p.showGold==='boolean') STORE.showGold=p.showGold;
       }
     }
@@ -575,7 +578,7 @@ function errText(e){
   return (e&&e.message)||'Bağlantı kurulamadı';
 }
 function payload(){
-  return JSON.stringify({updatedAt:STORE.updatedAt,years:STORE.years,goal:STORE.goal,alert:STORE.alert,schema:STORE.schema,plan:STORE.plan,paydays:STORE.paydays,weekly:STORE.weekly,wplans:STORE.wplans,weeklyX:STORE.weeklyX,wdays:STORE.wdays,showGold:STORE.showGold},null,2);
+  return JSON.stringify({updatedAt:STORE.updatedAt,years:STORE.years,goal:STORE.goal,alert:STORE.alert,schema:STORE.schema,plan:STORE.plan,paydays:STORE.paydays,weekly:STORE.weekly,wplans:STORE.wplans,weeklyX:STORE.weeklyX,wdays:STORE.wdays,paidMarks:STORE.paidMarks,showGold:STORE.showGold},null,2);
 }
 function adopt(remote){
   STORE.updatedAt=remote.updatedAt||0;
@@ -589,6 +592,7 @@ function adopt(remote){
   if(remote.wplans) STORE.wplans=remote.wplans;
   if(remote.weeklyX) STORE.weeklyX=remote.weeklyX;
   if(remote.wdays) STORE.wdays=remote.wdays;
+  if(remote.paidMarks) STORE.paidMarks=remote.paidMarks;
   if(typeof remote.showGold==='boolean') STORE.showGold=remote.showGold;
   normalizeStore();
   persist();
@@ -857,7 +861,16 @@ function openingOf(y){
   var py=YEARS[i-1];
   return STORE.years[py]?computeFor(STORE.years[py].groups,openingOf(py)).balance[11]:0;
 }
-function curMonth(){ return (state.year===nowD.getFullYear())?nowD.getMonth():-1; }
+/* Güncel ay maaşa göre: Kasım maaşı geldiyse Aralık maaşı gelene kadar güncel ay Kasım.
+   Maaş günü gelmiş ya da "maaşı aldım" diye işaretlenmiş en son ay. */
+function todayStart(){ var d=new Date(); d.setHours(0,0,0,0); return d; }
+function salaryIn(y,m){ return !!(STORE.paidMarks&&STORE.paidMarks[payKey(y,m)])||payDate(y,m)<=todayStart(); }
+function curPeriod(){
+  var ny=todayStart().getFullYear();
+  for(var y=ny+1;y>=ny-1;y--) for(var m=11;m>=0;m--) if(salaryIn(y,m)) return {y:y,m:m};
+  return {y:ny-1,m:11};
+}
+function curMonth(){ var p=curPeriod(); return (state.year===p.y)?p.m:-1; }
 function ytdLimit(){ var c=curMonth(); return c>=0?c:11; }
 function ytd(arr){ var l=ytdLimit(),s=0; for(var i=0;i<=l;i++){ s+=arr[i]; } return s; }
 
@@ -1023,7 +1036,7 @@ function findItem(g,iid){ for(var i=0;i<g.items.length;i++){ if(g.items[i].id===
 /* ---------- web: geri al ----------
    Her değişiklikten önce verinin bir kopyası alınır; "Geri al" / Ctrl+Z son kopyaya döner. */
 var UNDO=[];
-function snapState(){ return JSON.stringify({years:STORE.years,plan:STORE.plan,paydays:STORE.paydays,weekly:STORE.weekly,wplans:STORE.wplans,weeklyX:STORE.weeklyX,wdays:STORE.wdays,showGold:STORE.showGold,goal:STORE.goal,alert:STORE.alert}); }
+function snapState(){ return JSON.stringify({years:STORE.years,plan:STORE.plan,paydays:STORE.paydays,weekly:STORE.weekly,wplans:STORE.wplans,weeklyX:STORE.weeklyX,wdays:STORE.wdays,paidMarks:STORE.paidMarks,showGold:STORE.showGold,goal:STORE.goal,alert:STORE.alert}); }
 function webSnap(label){
   UNDO.push({label:label,data:snapState()});
   if(UNDO.length>40) UNDO.shift();
@@ -1032,7 +1045,7 @@ function webUndo(){
   var u=UNDO.pop();
   if(!u){ webToast('Geri alınacak bir şey yok'); return; }
   var d=JSON.parse(u.data);
-  STORE.years=d.years; STORE.plan=d.plan; STORE.paydays=d.paydays; STORE.weekly=d.weekly||{}; STORE.wplans=d.wplans; STORE.weeklyX=d.weeklyX; STORE.wdays=d.wdays; STORE.showGold=d.showGold; STORE.goal=d.goal; STORE.alert=d.alert;
+  STORE.years=d.years; STORE.plan=d.plan; STORE.paydays=d.paydays; STORE.weekly=d.weekly||{}; STORE.wplans=d.wplans; STORE.weeklyX=d.weeklyX; STORE.wdays=d.wdays; STORE.paidMarks=d.paidMarks||{}; STORE.showGold=d.showGold; STORE.goal=d.goal; STORE.alert=d.alert;
   normalizeStore(); bindYear(view.year);
   touched(); render();
   webToast('Geri alındı: '+u.label,UNDO.length?'Bir adım daha geri al':false);
@@ -1207,32 +1220,36 @@ function buildTop(){
     '</svg>'+
   '</div>';
 
-  /* yatırımda kalan */
+  /* varlık: hisse + bankadaki nakit (altın sadece "altın satırlarını göster" açıksa) */
   var inv=investSplit(lm);
-  var hisse=inv.hisse,altin=inv.altin,invSum=inv.sum;
+  var hisse=inv.hisse, altin=STORE.showGold?inv.altin:0, bank=c.balance[lm], total=hisse+altin+bank;
+  var bankPos=Math.max(0,bank), parts=hisse+altin+bankPos;
   var C=2*Math.PI*60;
-  var hFrac=invSum>0?hisse/invSum:0,aFrac=invSum>0?altin/invSum:0;
+  var hF=parts>0?hisse/parts:0, aF=parts>0?altin/parts:0, bF=parts>0?bankPos/parts:0;
+  function pc(v){ return total>0?' <span style="font-size:13px;color:#a8987c;font-family:Karla">· '+Math.round(v/total*100)+'%</span>':''; }
+  function leg(col,name,val,valCol){
+    return '<div><div style="display:flex;align-items:center;gap:7px"><span style="width:11px;height:11px;border-radius:3px;background:'+col+';flex:none"></span><span style="font-weight:700;font-size:14px">'+name+'</span></div>'+
+      '<div style="font-family:\'Fraunces\';font-size:19px;font-weight:600;margin-top:1px;color:'+(valCol||'#3a342c')+'">'+fmt(val)+(val>=0?pc(val):'')+'</div></div>';
+  }
   var P=STORE.plan;
   var donutHTML='<div style="background:#fbf8f2;border-radius:14px;padding:18px 20px;box-shadow:0 1px 3px rgba(60,52,44,.08)">'+
     '<div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:6px">'+
-      '<span style="font-family:\'Fraunces\';font-size:19px;font-weight:600">Yatırımda Kalan</span>'+
+      '<span style="font-family:\'Fraunces\';font-size:19px;font-weight:600">Toplam Varlık</span>'+
       '<span style="font-size:11.5px;color:#a8987c;font-weight:600">'+nowLbl+(c.heldStart>0.5?' · '+fmt(c.heldStart)+' önceki yıllardan':'')+'</span>'+
     '</div>'+
     '<div style="display:flex;align-items:center;gap:18px">'+
       '<svg viewBox="0 0 160 160" style="width:122px;height:122px;flex:none">'+
         '<circle cx="80" cy="80" r="60" fill="none" stroke="#efe7d6" stroke-width="20"></circle>'+
-        '<circle cx="80" cy="80" r="60" fill="none" stroke="#3b82f6" stroke-width="20" stroke-dasharray="'+(hFrac*C).toFixed(2)+' '+C.toFixed(2)+'" transform="rotate(-90 80 80)"></circle>'+
-        (STORE.showGold?'<circle cx="80" cy="80" r="60" fill="none" stroke="#f4ad15" stroke-width="20" stroke-dasharray="'+(aFrac*C).toFixed(2)+' '+C.toFixed(2)+'" stroke-dashoffset="'+(-hFrac*C).toFixed(2)+'" transform="rotate(-90 80 80)"></circle>':'')+
+        '<circle cx="80" cy="80" r="60" fill="none" stroke="#3b82f6" stroke-width="20" stroke-dasharray="'+(hF*C).toFixed(2)+' '+C.toFixed(2)+'" transform="rotate(-90 80 80)"></circle>'+
+        (altin>0?'<circle cx="80" cy="80" r="60" fill="none" stroke="#f4ad15" stroke-width="20" stroke-dasharray="'+(aF*C).toFixed(2)+' '+C.toFixed(2)+'" stroke-dashoffset="'+(-hF*C).toFixed(2)+'" transform="rotate(-90 80 80)"></circle>':'')+
+        '<circle cx="80" cy="80" r="60" fill="none" stroke="#e3a23f" stroke-width="20" stroke-dasharray="'+(bF*C).toFixed(2)+' '+C.toFixed(2)+'" stroke-dashoffset="'+(-(hF+aF)*C).toFixed(2)+'" transform="rotate(-90 80 80)"></circle>'+
         '<text x="80" y="74" font-size="13" fill="#a8987c" text-anchor="middle" font-family="Karla" font-weight="700">Toplam</text>'+
-        '<text x="80" y="94" font-size="16" fill="#3a342c" text-anchor="middle" font-family="Fraunces" font-weight="600">'+fmt(invSum)+'</text>'+
+        '<text x="80" y="94" font-size="16" fill="#3a342c" text-anchor="middle" font-family="Fraunces" font-weight="600">'+fmt(total)+'</text>'+
       '</svg>'+
       '<div style="flex:1;display:flex;flex-direction:column;gap:10px;min-width:0">'+
-        '<div><div style="display:flex;align-items:center;gap:7px"><span style="width:11px;height:11px;border-radius:3px;background:#3b82f6;flex:none"></span><span style="font-weight:700;font-size:14px">Hisse</span></div>'+
-          '<div style="font-family:\'Fraunces\';font-size:19px;font-weight:600;margin-top:1px">'+fmt(hisse)+((STORE.showGold||altin<0.5)?' <span style="font-size:13px;color:#a8987c;font-family:Karla">· '+Math.round(hFrac*100)+'%</span>':'')+'</div></div>'+
-        ((STORE.showGold||altin<0.5)?
-        '<div><div style="display:flex;align-items:center;gap:7px"><span style="width:11px;height:11px;border-radius:3px;background:#f4ad15;flex:none"></span><span style="font-weight:700;font-size:14px">Altın</span></div>'+
-          '<div style="font-family:\'Fraunces\';font-size:19px;font-weight:600;margin-top:1px">'+fmt(altin)+' <span style="font-size:13px;color:#a8987c;font-family:Karla">· '+Math.round(aFrac*100)+'%</span></div></div>'
-        :'')+
+        leg('#3b82f6','Hisse',hisse)+
+        (altin>0?leg('#f4ad15','Altın',altin):'')+
+        leg('#e3a23f','Banka (nakit)',bank,bank<0?'#ef4444':null)+
         '<div style="font-size:12px;color:#8a7f6f;font-weight:600;line-height:1.45;border-top:1px dashed #e4d9c2;padding-top:8px">'+
           'Bu yıl yatırılan: <b>'+fmt(yearSum(c.buy))+'</b>'+(yearSum(c.sell)?' · satılan '+fmt(yearSum(c.sell)):'')+
           '<br>'+((cm>=0&&weeklyOf(state.year,cm))?MONTHS_L[cm]+' planı: '+planWeeks(state.year,cm)+' hafta × '+fmt(weeklyOf(state.year,cm))+' = '+fmt(planAmount(state.year,cm)):'Yatırım günü: her '+WEEKDAYS[P.weekday])+'</div>'+
@@ -1253,12 +1270,25 @@ function buildTableOrdered(){
   var topHL='inset 0 2px 0 #e3a23f, inset 1px 0 0 #e3a23f, inset -1px 0 0 #e3a23f';
   var botHL='inset 0 -2px 0 #e3a23f, inset 1px 0 0 #e3a23f, inset -1px 0 0 #e3a23f';
   function hl(m){ return m===cm?'box-shadow:'+sideHL+';':''; }
+  /* güncel ayda ✓ (elle işaretlendiyse tıklayınca geri alınır), bir sonraki ayda boş yuvarlak: "maaşı aldım" */
+  var cp=curPeriod(), nx={y:cp.m===11?cp.y+1:cp.y,m:(cp.m+1)%12};
+  function paidTick(m){
+    var y=state.year, base='display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:999px;font-size:9px;line-height:1;flex:none;padding:0;';
+    if(y===cp.y&&m===cp.m){
+      var manual=STORE.paidMarks[payKey(y,m)]&&payDate(y,m)>todayStart();
+      return '<button data-act="'+(manual?'unpaid':'noop')+'" data-m="'+m+'" title="'+MONTHS_L[m]+' maaşı alındı'+(manual?' (elle işaretledin — geri almak için tıkla)':' · '+payDate(y,m).toLocaleDateString('tr-TR'))+'" style="'+base+'border:0;background:#16a85a;color:#fff;cursor:'+(manual?'pointer':'default')+'">✓</button>';
+    }
+    if(y===nx.y&&m===nx.m)
+      return '<button data-act="paid" data-m="'+m+'" title="'+MONTHS_L[m]+' maaşını erken aldıysan tıkla → güncel ay '+MONTHS_L[m]+' olur" style="'+base+'border:1.5px solid #cdbfa8;background:transparent;color:transparent;cursor:pointer" onmouseover="this.style.color=\'#16a85a\';this.style.borderColor=\'#16a85a\'" onmouseout="this.style.color=\'transparent\';this.style.borderColor=\'#cdbfa8\'">✓</button>';
+    return '';
+  }
 
   var head='<div style="display:grid;grid-template-columns:'+GRID+';background:#f3ecdd">'+
     '<div style="position:sticky;left:0;z-index:3;background:#f3ecdd;display:flex;align-items:center;padding:9px 12px;font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:#a8987c;font-weight:700;min-width:172px;border-bottom:1px solid #e4d9c2">Kalem</div>'+
     MONTHS.map(function(t,m){
-      if(m===cm) return '<div style="display:flex;align-items:center;justify-content:flex-end;padding:9px 8px;font-size:11px;font-weight:700;color:#b5552e;background:rgba(227,162,63,.18);border-bottom:1px solid #e4d9c2;box-shadow:'+topHL+'">'+t+'</div>';
-      return '<div style="display:flex;align-items:center;justify-content:flex-end;padding:9px 8px;font-size:11px;font-weight:700;color:#a8987c;border-bottom:1px solid #e4d9c2">'+t+'</div>';
+      var tick=paidTick(m);
+      if(m===cm) return '<div style="display:flex;align-items:center;justify-content:'+(tick?'space-between':'flex-end')+';padding:9px 8px;font-size:11px;font-weight:700;color:#b5552e;background:rgba(227,162,63,.18);border-bottom:1px solid #e4d9c2;box-shadow:'+topHL+'">'+tick+t+'</div>';
+      return '<div style="display:flex;align-items:center;justify-content:'+(tick?'space-between':'flex-end')+';padding:9px 8px;font-size:11px;font-weight:700;color:#a8987c;border-bottom:1px solid #e4d9c2">'+tick+t+'</div>';
     }).join('')+
     '<div style="display:flex;align-items:center;justify-content:flex-end;padding:9px 12px;font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:#7a6e58;font-weight:700;background:#efe7d6;border-bottom:1px solid #e4d9c2">Yıl</div>'+
   '</div>';
@@ -1885,7 +1915,7 @@ function openYearPick(){
   s.querySelectorAll('.pick button').forEach(function(b){
     b.onclick=function(){
       var yy=+b.getAttribute('data-y'); bindYear(yy);
-      view.month=(yy===nowD.getFullYear())?nowD.getMonth():0;
+      var cp=curPeriod(); view.month=(yy===cp.y)?cp.m:0;
       closeSheet(); renderMob(false);
     };
   });
@@ -2229,6 +2259,14 @@ root.addEventListener('click',function(e){
   else if(act==='payday-cell') pickPayday(t,+t.getAttribute('data-m'));
   else if(act==='plan-cell') planCell(+t.getAttribute('data-m'),t.getAttribute('data-pid'));
   else if(act==='payday-reset'){ if(confirm(state.year+' için işaretlediğin maaş günleri silinsin mi? (Varsayılan '+STORE.plan.payday+' kullanılır)')){ webSnap('maaş günleri sıfırlandı'); planFollow(function(){ Object.keys(STORE.paydays).forEach(function(k){ if(k.indexOf(state.year+'-')===0) delete STORE.paydays[k]; }); }); touched(); render(); } }
+  else if(act==='paid'||act==='unpaid'){
+    var pm=+t.getAttribute('data-m'), pk=payKey(state.year,pm);
+    webSnap(act==='paid'?'maaş alındı':'maaş işareti');
+    if(act==='paid') STORE.paidMarks[pk]=true; else delete STORE.paidMarks[pk];
+    touched(); render();
+    var np=curPeriod();
+    webToast(act==='paid'?MONTHS_L[pm]+' maaşı alındı → güncel ay '+MONTHS_L[np.m]:'İşaret kaldırıldı → güncel ay '+MONTHS_L[np.m]);
+  }
   else if(act==='gold'){ webSnap('altın görünümü'); STORE.showGold=!STORE.showGold; touched(); render(); }
   else if(act==='undo') webUndo();
   else if(act==='history') openHistory();
@@ -2239,9 +2277,9 @@ root.addEventListener('click',function(e){
    ════════════════════════════════════════════════════════════ */
 loadStore();
 (function(){
-  var ny=nowD.getFullYear();
-  bindYear(YEARS.indexOf(ny)>=0?ny:YEARS[0]);
-  view.month=(state.year===ny)?nowD.getMonth():0;
+  var cp=curPeriod();
+  bindYear(YEARS.indexOf(cp.y)>=0?cp.y:YEARS[0]);
+  view.month=(state.year===cp.y)?cp.m:0;
 })();
 if(!STORE.updatedAt){ STORE.updatedAt=Date.now(); lsSet('pnl_pristine','1'); }   /* bu cihazda henüz hiç giriş yapılmadı */
 persist();
